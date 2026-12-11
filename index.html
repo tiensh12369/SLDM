@@ -134,8 +134,8 @@
           <li>운행 차량의 운전자는 참석자 탑승 목록에서 자동 제외</li>
           <li><strong style="display:inline; font-size:12px;">고정 배정</strong>된 참석자를 해당 차량에 가장 먼저 배치</li>
           <li>고정 배정은 외국인/인턴 분산 Rule보다 우선하며 차량별 지정 승객 수는 초과할 수 없음</li>
-          <li>남은 외국인은 자차별 최대 1명 우선 분산</li>
-          <li>남은 인턴은 자차별 1명씩 우선 분산</li>
+          <li>남은 외국인은 자차별 1명씩 우선 분산 (초과 시 남은 자차 좌석에 균등 배치)</li>
+          <li>남은 인턴은 자차별 1명씩 우선 분산 (초과 시 남은 자차 좌석에 균등 배치)</li>
           <li>그 외 인원은 남은 좌석에 최대한 균등 분산</li>
           <li>자차 수용 인원을 넘으면 4명 단위로 택시 자동 배정</li>
         </ol>
@@ -716,7 +716,10 @@ function runDispatch() {
   const others = shuffle(autoPassengers.filter(m => m.group !== '외국인' && m.group !== '인턴'));
   const leftoverPassengers = [];
 
-  // 1. 남은 외국인 분산 (고정 외국인이 없는 자차에 최대 1인 우선)
+  const overflowForeigners = [];
+  const overflowInterns = [];
+
+  // 1. 남은 외국인 분산 (고정 외국인이 없는 자차에 1인씩 우선, 초과 인원은 잔여 좌석에 추가 배정)
   const availableForForeigners = shuffle(cars.filter(c =>
     c.passengers.length < c.maxPassengers && !c.passengers.some(p => p.group === '외국인')
   ));
@@ -724,11 +727,11 @@ function runDispatch() {
     if (idx < availableForForeigners.length) {
       availableForForeigners[idx].passengers.push(foreigner);
     } else {
-      leftoverPassengers.push(foreigner);
+      overflowForeigners.push(foreigner);
     }
   });
 
-  // 2. 남은 인턴 분산 (고정 인턴이 없는 자차에 1인씩 우선)
+  // 2. 남은 인턴 분산 (고정 인턴이 없는 자차에 1인씩 우선, 초과 인원은 잔여 좌석에 추가 배정)
   const availableForInterns = shuffle(cars.filter(c =>
     c.passengers.length < c.maxPassengers && !c.passengers.some(p => p.group === '인턴')
   ));
@@ -736,22 +739,37 @@ function runDispatch() {
     if (idx < availableForInterns.length) {
       availableForInterns[idx].passengers.push(intern);
     } else {
-      leftoverPassengers.push(intern);
+      overflowInterns.push(intern);
     }
   });
 
-  // 3. 그 외 인원은 고정 배정까지 포함한 현재 인원수를 기준으로 균등 분산
-  others.forEach(person => {
+  // 2-1. 자차 대수보다 외국인/인턴이 많아 남은 인원도 빈 좌석이 있으면 해당 그룹·총 인원이 적은 자차에 균등 배정
+  function assignToBalancedCar(person, balanceGroup) {
     const availableCars = cars.filter(c => c.passengers.length < c.maxPassengers);
-    if (availableCars.length > 0) {
-      const minCount = Math.min(...availableCars.map(c => c.passengers.length));
-      const candidates = availableCars.filter(c => c.passengers.length === minCount);
-      const chosenCar = candidates[Math.floor(Math.random() * candidates.length)];
-      chosenCar.passengers.push(person);
-    } else {
+    if (availableCars.length === 0) {
       leftoverPassengers.push(person);
+      return;
     }
-  });
+    let candidates = availableCars;
+    if (balanceGroup) {
+      const minGroupCount = Math.min(
+        ...candidates.map(c => c.passengers.filter(p => p.group === balanceGroup).length)
+      );
+      candidates = candidates.filter(
+        c => c.passengers.filter(p => p.group === balanceGroup).length === minGroupCount
+      );
+    }
+    const minTotalCount = Math.min(...candidates.map(c => c.passengers.length));
+    const bestCars = candidates.filter(c => c.passengers.length === minTotalCount);
+    const chosenCar = bestCars[Math.floor(Math.random() * bestCars.length)];
+    chosenCar.passengers.push(person);
+  }
+
+  shuffle(overflowForeigners).forEach(person => assignToBalancedCar(person, '외국인'));
+  shuffle(overflowInterns).forEach(person => assignToBalancedCar(person, '인턴'));
+
+  // 3. 그 외 인원은 고정 배정까지 포함한 현재 인원수를 기준으로 균등 분산
+  others.forEach(person => assignToBalancedCar(person, null));
 
   // 4. 자차 수용 초과 인원 -> 일반택시(4인승 기준) 자동 묶음
   if (leftoverPassengers.length > 0) {
@@ -791,7 +809,7 @@ function renderResultCards(cars) {
           </span>
         </div>
         <div style="font-size: 13px; color: #475569;">
-          ${isTaxi ? '구분: <strong>카카오택시/일반택시</strong>' : '운전자: <strong>' + car.name + '</strong> <span class="badge badge-' + car.group + '">' + car.group + '</span>'}
+          ${isTaxi ? '구분: <strong>택시 배정</strong>' : '운전자: <strong>' + car.name + '</strong> <span class="badge badge-' + car.group + '">' + car.group + '</span>'}
         </div>
         <ul class="passenger-list">
           ${car.passengers.map(p => `
