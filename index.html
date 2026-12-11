@@ -108,7 +108,12 @@
   .modal-close { width: 100%; border: none; background: #e2e8f0; color: #334155; border-radius: 7px; padding: 9px; font-weight: 600; cursor: pointer; }
 
   /* 결과 카드 */
-  .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
+  .stale-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding: 11px 14px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; color: #92400e; font-size: 13px; font-weight: 500; }
+  .stale-banner.show { display: flex; }
+  .stale-banner-btn { padding: 6px 12px; font-size: 12.5px; font-weight: 600; background: #d97706; color: #fff; border: none; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .stale-banner-btn:hover { background: #b45309; }
+  .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; transition: opacity 0.2s; }
+  .results-grid.is-stale { opacity: 0.55; }
   .car-card { background: var(--card-bg); border: 1px solid var(--border); border-top: 4px solid var(--primary); border-radius: 8px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
   .car-card.taxi-card { border-top: 4px solid var(--taxi); }
   .car-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; display: flex; justify-content: space-between; }
@@ -208,6 +213,11 @@
   </div>
 </div>
 
+<div class="stale-banner" id="staleBanner" role="status" aria-live="polite">
+  <span>⚠️ 차량 또는 참석 인원 설정이 변경되었습니다. 공지 복사 전에 배차표를 다시 생성해주세요.</span>
+  <button type="button" class="stale-banner-btn" onclick="runDispatch()">⚡ 지금 다시 배차하기</button>
+</div>
+
 <div class="results-grid" id="resultsGrid"></div>
 
 <div class="modal-backdrop" id="passengerModal" onclick="closePassengerModal(event)">
@@ -279,15 +289,28 @@ function loadMembers() {
 
 let members = loadMembers();
 let lastDispatchResult = null;
+let isDispatchStale = false;
 let passengerModalVehicleId = null;
 
 function getPassengerCapacity(v) {
   return Math.min(v.cap, Math.max(1, Number(v.passengerCap) || Math.max(1, v.cap - 1)));
 }
 
+function updateStaleUI() {
+  const banner = document.getElementById('staleBanner');
+  const grid = document.getElementById('resultsGrid');
+  const showStale = Boolean(lastDispatchResult && isDispatchStale);
+  banner.classList.toggle('show', showStale);
+  grid.classList.toggle('is-stale', showStale);
+}
+
 function saveData() {
   localStorage.setItem('lab_vehicles_v6', JSON.stringify(vehicles));
   localStorage.setItem('lab_members_v7', JSON.stringify(members));
+  if (lastDispatchResult) {
+    isDispatchStale = true;
+  }
+  updateStaleUI();
   renderVehicles();
   renderMembers();
 }
@@ -554,6 +577,7 @@ function resetToDefault() {
     vehicles = JSON.parse(JSON.stringify(defaultVehicles));
     members = JSON.parse(JSON.stringify(defaultMembers)).map(m => ({ ...m, fixedVehicleId: null }));
     lastDispatchResult = null;
+    isDispatchStale = false;
     document.getElementById('resultsGrid').innerHTML = '';
     saveData();
   }
@@ -630,6 +654,7 @@ function handleImportRoster(event) {
       vehicles = importedVehicles;
       members = importedMembers;
       lastDispatchResult = null;
+      isDispatchStale = false;
       document.getElementById('resultsGrid').innerHTML = '';
       saveData();
       alert(`명단을 불러왔습니다!\n(차량 ${vehicles.length}대, 참석자 ${members.length}명)`);
@@ -748,6 +773,8 @@ function runDispatch() {
   }
 
   lastDispatchResult = cars;
+  isDispatchStale = false;
+  updateStaleUI();
   renderResultCards(cars);
 }
 
@@ -790,6 +817,10 @@ function copyResult() {
     alert("먼저 배차 생성을 진행해주세요.");
     return;
   }
+  if (isDispatchStale) {
+    alert("차량 또는 참석 인원 설정이 변경되어 이전 배차표입니다.\n'⚡ 자동 배차 생성'을 다시 눌러 최신 배차표를 만든 뒤 복사해주세요.");
+    return;
+  }
   let text = `[연구실 회식 배차 안내]\n\n`;
   lastDispatchResult.forEach((car, idx) => {
     if (car.isTaxi) {
@@ -806,6 +837,10 @@ function copyResult() {
 function copyTeamsTable() {
   if (!lastDispatchResult) {
     alert("먼저 배차 생성을 진행해주세요.");
+    return;
+  }
+  if (isDispatchStale) {
+    alert("차량 또는 참석 인원 설정이 변경되어 이전 배차표입니다.\n'⚡ 자동 배차 생성'을 다시 눌러 최신 배차표를 만든 뒤 복사해주세요.");
     return;
   }
 
