@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>연구실 회식 스마트 배차 매니저</title>
+<title>연구실 스마트 배차 매니저</title>
 <style>
   :root {
     --primary: #2563eb;
@@ -125,7 +125,7 @@
 
 <header>
   <div class="header-title-wrap">
-    <h1>연구실 회식 배차 시스템</h1>
+    <h1>연구실 스마트 배차 매니저</h1>
     <div class="rule-wrap">
       <button type="button" class="rule-btn" aria-label="현재 배차 Rule 보기">배차 Rule ⓘ</button>
       <div class="rule-popover">
@@ -839,7 +839,7 @@ function copyResult() {
     alert("차량 또는 참석 인원 설정이 변경되어 이전 배차표입니다.\n'⚡ 자동 배차 생성'을 다시 눌러 최신 배차표를 만든 뒤 복사해주세요.");
     return;
   }
-  let text = `[연구실 회식 배차 안내]\n\n`;
+  let text = `[연구실 배차 안내]\n\n`;
   lastDispatchResult.forEach((car, idx) => {
     if (car.isTaxi) {
       text += `🚕 ${car.name}\n탑승자: ${car.passengers.map(p => formatNameWithTitle(p.name, p.group)).join(', ')}\n\n`;
@@ -862,7 +862,7 @@ function copyTeamsTable() {
     return;
   }
 
-  let html = `<p><strong>[연구실 회식 배차 안내]</strong></p>`;
+  let html = `<p><strong>[연구실 배차 안내]</strong></p>`;
   html += `<table style="border-collapse:collapse; width:100%; border:1px solid #d1d5db; font-family:sans-serif; font-size:13px;">
     <thead>
       <tr style="background-color:#f3f4f6; border-bottom:2px solid #9ca3af;">
@@ -874,7 +874,7 @@ function copyTeamsTable() {
     </thead>
     <tbody>`;
 
-  let plain = `[연구실 회식 배차 안내]\n\n| 구분 | 운전자/차량 | 동승 탑승자 | 총 인원 |\n| :---: | :---: | :--- | :---: |\n`;
+  let plain = `[연구실 배차 안내]\n\n| 구분 | 운전자/차량 | 동승 탑승자 | 총 인원 |\n| :---: | :---: | :--- | :---: |\n`;
 
   lastDispatchResult.forEach((car, idx) => {
     const isTaxi = car.isTaxi;
