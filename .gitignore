@@ -1,0 +1,4 @@
+# 실제 연구실 명단 파일은 Git에 올라가지 않도록 제외
+*비공개*.json
+*_private.json
+my_lab_roster.json

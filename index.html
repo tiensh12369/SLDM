@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>연구실 회식 스마트 배차 매니저</title>
+<style>
+  :root {
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --teams: #5b5fc7;
+    --teams-hover: #4f52b2;
+    --taxi: #d97706;
+    --bg: #f8fafc;
+    --card-bg: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  header { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  h1 { font-size: 24px; font-weight: 700; color: #0f172a; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1.25fr; gap: 20px; }
+  @media (max-width: 950px) { .grid-2 { grid-template-columns: 1fr; } }
+  
+  .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+  
+  /* 입력 폼 */
+  .add-form { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .add-form input, .add-form select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; outline: none; }
+  .add-form input[type="text"] { flex: 1; min-width: 90px; }
+  .btn-sm { padding: 6px 12px; background: #334155; color: #fff; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .btn-sm:hover { background: #1e293b; }
+
+  /* 리스트 */
+  .list-container { max-height: 350px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px; }
+  .item-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13.5px; }
+  .item-row:last-child { border-bottom: none; }
+  .item-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .item-disabled { opacity: 0.45; background-color: #f8fafc; }
+  .del-btn { color: #ef4444; border: none; background: none; cursor: pointer; font-size: 12px; padding: 2px 6px; }
+  .del-btn:hover { text-decoration: underline; }
+
+  /* 세분화된 그룹 뱃지 */
+  .badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 500; }
+  .badge-교수님 { background: #fee2e2; color: #991b1b; }
+  .badge-선생님 { background: #f3e8ff; color: #6b21a8; }
+  .badge-한국인 { background: #e2e8f0; color: #334155; }
+  .badge-외국인 { background: #fef08a; color: #854d0e; }
+  .badge-인턴 { background: #bbf7d0; color: #166534; }
+  .badge-외부참석자 { background: #ffedd5; color: #9a3412; }
+  .badge-내부참석자 { background: #e0f2fe; color: #0369a1; }
+  .badge-운전중 { background: #dc2626; color: #ffffff; font-weight: bold; }
+
+  /* 버튼 영역 */
+  .action-bar { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn-main { padding: 11px 22px; font-size: 15px; font-weight: 600; background: var(--primary); color: #fff; border: none; border-radius: 8px; cursor: pointer; }
+  .btn-main:hover { background: var(--primary-hover); }
+  .btn-copy { padding: 11px 16px; font-size: 14px; background: #64748b; color: #fff; border: none; border-radius: 8px; cursor: pointer; }
+  .btn-copy:hover { background: #475569; }
+  .btn-teams { padding: 11px 16px; font-size: 14px; font-weight: 500; background: var(--teams); color: #fff; border: none; border-radius: 8px; cursor: pointer; }
+  .btn-teams:hover { background: var(--teams-hover); }
+  .data-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn-outline { padding: 7px 12px; font-size: 13px; font-weight: 500; background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; }
+  .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
+
+  /* 차량별 승객 수 설정 */
+  .passenger-cap-btn { border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 999px; padding: 3px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .passenger-cap-btn:hover { background: #dbeafe; }
+
+  /* 참석자 그룹 */
+  .member-toolbar { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .group-section { border-bottom: 1px solid #e2e8f0; }
+  .group-section:last-child { border-bottom: none; }
+  .group-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; }
+  .group-header-left { display: flex; align-items: center; gap: 6px; }
+  .group-select-btn { border: 1px solid #cbd5e1; background: #fff; color: #475569; border-radius: 5px; padding: 3px 7px; font-size: 11px; cursor: pointer; }
+  .group-select-btn:hover { background: #f1f5f9; }
+
+
+  /* 특정 차량 고정 배정 */
+  .fixed-car-select { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 6px; padding: 4px 7px; font-size: 11px; max-width: 150px; cursor: pointer; }
+  .fixed-car-select:focus { outline: 2px solid #bfdbfe; border-color: #60a5fa; }
+  .fixed-car-select:disabled { cursor: not-allowed; background: #f1f5f9; }
+  .badge-고정 { background: #dbeafe; color: #1d4ed8; font-weight: 700; }
+
+  /* 배차 Rule 안내 */
+  .header-title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .rule-wrap { position: relative; display: inline-block; }
+  .rule-btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: help; }
+  .rule-btn:hover, .rule-btn:focus { background: #f8fafc; border-color: #94a3b8; outline: none; }
+  .rule-popover { display: none; position: absolute; top: calc(100% + 8px); left: 0; z-index: 50; width: 340px; max-width: 80vw; background: #0f172a; color: #f8fafc; border-radius: 8px; padding: 12px 14px; box-shadow: 0 10px 25px rgba(15,23,42,.22); font-size: 12px; line-height: 1.55; }
+  .rule-popover::before { content: ''; position: absolute; top: -6px; left: 18px; width: 12px; height: 12px; background: #0f172a; transform: rotate(45deg); }
+  .rule-wrap:hover .rule-popover, .rule-wrap:focus-within .rule-popover { display: block; }
+  .rule-popover strong { display: block; margin-bottom: 5px; font-size: 13px; }
+  .rule-popover ol { padding-left: 18px; margin: 0; }
+
+  /* 승객 수 선택 모달 */
+  .modal-backdrop { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(15,23,42,.45); align-items: center; justify-content: center; padding: 20px; }
+  .modal-backdrop.show { display: flex; }
+  .modal { width: min(380px, 100%); background: #fff; border-radius: 12px; box-shadow: 0 20px 50px rgba(15,23,42,.28); padding: 20px; }
+  .modal h3 { font-size: 17px; margin-bottom: 6px; }
+  .modal p { font-size: 13px; color: #64748b; margin-bottom: 14px; }
+  .number-options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .number-option { min-width: 42px; height: 38px; border: 1px solid #cbd5e1; background: #fff; border-radius: 7px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .number-option:hover { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .modal-close { width: 100%; border: none; background: #e2e8f0; color: #334155; border-radius: 7px; padding: 9px; font-weight: 600; cursor: pointer; }
+
+  /* 결과 카드 */
+  .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
+  .car-card { background: var(--card-bg); border: 1px solid var(--border); border-top: 4px solid var(--primary); border-radius: 8px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .car-card.taxi-card { border-top: 4px solid var(--taxi); }
+  .car-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .passenger-list { list-style: none; margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .passenger-list li { padding: 3px 0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title-wrap">
+    <h1>연구실 회식 배차 시스템</h1>
+    <div class="rule-wrap">
+      <button type="button" class="rule-btn" aria-label="현재 배차 Rule 보기">배차 Rule ⓘ</button>
+      <div class="rule-popover">
+        <strong>현재 자동 배차 Rule</strong>
+        <ol>
+          <li>운행 차량의 운전자는 참석자 탑승 목록에서 자동 제외</li>
+          <li><strong style="display:inline; font-size:12px;">고정 배정</strong>된 참석자를 해당 차량에 가장 먼저 배치</li>
+          <li>고정 배정은 외국인/인턴 분산 Rule보다 우선하며 차량별 지정 승객 수는 초과할 수 없음</li>
+          <li>남은 외국인은 자차별 최대 1명 우선 분산</li>
+          <li>남은 인턴은 자차별 1명씩 우선 분산</li>
+          <li>그 외 인원은 남은 좌석에 최대한 균등 분산</li>
+          <li>자차 수용 인원을 넘으면 4명 단위로 택시 자동 배정</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div style="font-size: 12px; color: #64748b;">* 차량별 승객 수를 직접 지정할 수 있으며, 초과 인원은 택시로 자동 배정됩니다.</div>
+</header>
+
+<div class="grid-2">
+  <!-- 1. 차량 관리 패널 -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. 운행 차량 선택</span>
+      <span style="font-size: 12px; color: #64748b;" id="activeCarCount">선택 차량: 0대</span>
+    </div>
+    <form class="add-form" onsubmit="addVehicle(event)">
+      <input type="text" id="newVehName" placeholder="운전자 이름" required>
+      <input type="number" id="newVehCap" placeholder="정원" value="5" min="1" max="9" style="width: 50px;" required>
+      <select id="newVehGroup">
+        <option value="한국인">한국인</option>
+        <option value="교수님">교수님</option>
+        <option value="선생님">선생님</option>
+        <option value="외국인">외국인</option>
+        <option value="인턴">인턴</option>
+        <option value="내부참석자">내부참석자</option>
+        <option value="외부참석자">외부참석자</option>
+      </select>
+      <button type="submit" class="btn-sm">+ 추가</button>
+    </form>
+    <div class="member-toolbar">
+      <button type="button" class="group-select-btn" onclick="setAllVehicles(true)">전체 선택</button>
+      <button type="button" class="group-select-btn" onclick="setAllVehicles(false)">전체 해제</button>
+    </div>
+    <div class="list-container" id="vehicleList"></div>
+  </div>
+
+  <!-- 2. 참석 인원 패널 -->
+  <div class="card">
+    <div class="card-title">
+      <span>2. 참석 인원 선택 (탑승 희망자)</span>
+      <span style="font-size: 12px; color: #64748b;" id="activeMemberCount">탑승 대기: 0명</span>
+    </div>
+    <form class="add-form" onsubmit="addMember(event)">
+      <input type="text" id="newMemName" placeholder="이름" required>
+      <select id="newMemGroup">
+        <option value="한국인">한국인</option>
+        <option value="외국인">외국인</option>
+        <option value="인턴">인턴</option>
+        <option value="교수님">교수님</option>
+        <option value="선생님">선생님</option>
+        <option value="내부참석자">내부참석자</option>
+        <option value="외부참석자">외부참석자</option>
+      </select>
+      <button type="submit" class="btn-sm">+ 추가</button>
+    </form>
+    <div class="member-toolbar">
+      <button type="button" class="group-select-btn" onclick="setAllMembers(true)">전체 선택</button>
+      <button type="button" class="group-select-btn" onclick="setAllMembers(false)">전체 해제</button>
+      <button type="button" class="group-select-btn" onclick="clearAllFixedAssignments()">고정 배정 해제</button>
+    </div>
+    <div class="list-container" id="memberList"></div>
+  </div>
+</div>
+
+<div class="action-bar">
+  <button class="btn-main" onclick="runDispatch()">⚡ 자동 배차 생성</button>
+  <button class="btn-copy" onclick="copyResult()">💬 카카오톡 공지 복사</button>
+  <button class="btn-teams" onclick="copyTeamsTable()">📊 팀즈 공지 표 복사</button>
+  <div class="data-actions">
+    <button type="button" class="btn-outline" onclick="triggerImportRoster()">📥 명단 불러오기</button>
+    <button type="button" class="btn-outline" onclick="exportRoster()">📤 명단 내보내기</button>
+    <button type="button" class="btn-sm" style="background:#94a3b8;" onclick="resetToDefault()">예시 명단 초기화</button>
+    <input type="file" id="importRosterInput" accept=".json,application/json" style="display:none;" onchange="handleImportRoster(event)">
+  </div>
+</div>
+
+<div class="results-grid" id="resultsGrid"></div>
+
+<div class="modal-backdrop" id="passengerModal" onclick="closePassengerModal(event)">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="passengerModalTitle">
+    <h3 id="passengerModalTitle">승객 수 변경</h3>
+    <p id="passengerModalDesc">변경할 승객 수를 선택하세요.</p>
+    <div class="number-options" id="passengerNumberOptions"></div>
+    <button type="button" class="modal-close" onclick="closePassengerModal()">취소</button>
+  </div>
+</div>
+
+<script>
+// 예시 차량 데이터 (배포용 샘플): passengerCap은 자동 배차 시 해당 차량에 배정할 승객 수
+const defaultVehicles = [
+  { id: 'v1', name: "김민수", cap: 5, passengerCap: 4, group: "한국인", active: false },
+  { id: 'v2', name: "이서연", cap: 5, passengerCap: 4, group: "한국인", active: false },
+  { id: 'v3', name: "박지훈", cap: 5, passengerCap: 4, group: "한국인", active: false },
+  { id: 'v4', name: "교수님", cap: 5, passengerCap: 4, group: "교수님", active: false }
+];
+
+// 예시 참석자 데이터 (배포용 샘플)
+const defaultMembers = [
+  { id: 'p1', name: "김교수", group: "교수님", active: false },
+  { id: 'p2', name: "이교수", group: "교수님", active: false },
+  { id: 't1', name: "박선생", group: "선생님", active: false },
+  { id: 'm_d1', name: "김민수", group: "한국인", active: false },
+  { id: 'm_d2', name: "이서연", group: "한국인", active: false },
+  { id: 'm_d3', name: "박지훈", group: "한국인", active: false },
+  { id: 'm1', name: "최유진", group: "한국인", active: false },
+  { id: 'm2', name: "정현우", group: "한국인", active: false },
+  { id: 'm3', name: "강지민", group: "한국인", active: false },
+  { id: 'm4', name: "윤도윤", group: "한국인", active: false },
+  { id: 'm5', name: "Alex", group: "외국인", active: false },
+  { id: 'm6', name: "Maya", group: "외국인", active: false },
+  { id: 'm7', name: "Liam", group: "외국인", active: false },
+  { id: 'm8', name: "한수빈", group: "인턴", active: false },
+  { id: 'm9', name: "오준서", group: "인턴", active: false },
+  { id: 'm10', name: "신예은", group: "인턴", active: false }
+];
+
+function loadVehicles() {
+  const stored = localStorage.getItem('lab_vehicles_v6') || localStorage.getItem('lab_vehicles_v5');
+  if (!stored) return JSON.parse(JSON.stringify(defaultVehicles));
+  try {
+    return JSON.parse(stored).map(v => ({
+      id: v.id,
+      name: v.name,
+      cap: v.cap,
+      passengerCap: Math.min(v.cap, Math.max(1, Number.isFinite(v.passengerCap) ? v.passengerCap : Math.max(1, v.cap - 1))),
+      group: v.group,
+      active: !!v.active
+    }));
+  } catch (e) {
+    return JSON.parse(JSON.stringify(defaultVehicles));
+  }
+}
+
+let vehicles = loadVehicles();
+
+function loadMembers() {
+  const stored = localStorage.getItem('lab_members_v7') || localStorage.getItem('lab_members_v6') || localStorage.getItem('lab_members_v5');
+  if (!stored) return JSON.parse(JSON.stringify(defaultMembers)).map(m => ({ ...m, fixedVehicleId: null }));
+  try {
+    return JSON.parse(stored).map(m => ({ ...m, fixedVehicleId: m.fixedVehicleId || null }));
+  } catch (e) {
+    return JSON.parse(JSON.stringify(defaultMembers)).map(m => ({ ...m, fixedVehicleId: null }));
+  }
+}
+
+let members = loadMembers();
+let lastDispatchResult = null;
+let passengerModalVehicleId = null;
+
+function getPassengerCapacity(v) {
+  return Math.min(v.cap, Math.max(1, Number(v.passengerCap) || Math.max(1, v.cap - 1)));
+}
+
+function saveData() {
+  localStorage.setItem('lab_vehicles_v6', JSON.stringify(vehicles));
+  localStorage.setItem('lab_members_v7', JSON.stringify(members));
+  renderVehicles();
+  renderMembers();
+}
+
+function renderVehicles() {
+  const container = document.getElementById('vehicleList');
+  let activeCap = 0;
+  let activeCount = 0;
+
+  container.innerHTML = vehicles.map(v => {
+    const passengerCap = getPassengerCapacity(v);
+    if (v.active) {
+      activeCap += passengerCap;
+      activeCount++;
+    }
+    return `
+      <div class="item-row">
+        <div class="item-left">
+          <input type="checkbox" id="veh_${v.id}" ${v.active ? 'checked' : ''} onchange="toggleVeh('${v.id}')">
+          <label for="veh_${v.id}"><strong>${v.name}</strong> (${v.cap}인승)</label>
+          <button type="button" class="passenger-cap-btn" onclick="openPassengerModal('${v.id}')" title="클릭해서 배정할 승객 수 변경">승객 ${passengerCap}명</button>
+          <span class="badge badge-${v.group}">${v.group}</span>
+        </div>
+        <button class="del-btn" onclick="removeVeh('${v.id}')">삭제</button>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('activeCarCount').innerText = `운행 ${activeCount}대 (승객 수용 ${activeCap}석)`;
+}
+
+function renderMembers() {
+  const container = document.getElementById('memberList');
+  const activeDriverNames = vehicles.filter(v => v.active).map(v => v.name);
+  const groupOrder = ['교수님', '선생님', '한국인', '외국인', '인턴', '내부참석자', '외부참석자'];
+  const existingGroups = [...new Set(members.map(m => m.group))];
+  const groups = [...groupOrder.filter(g => existingGroups.includes(g)), ...existingGroups.filter(g => !groupOrder.includes(g))];
+
+  const activeCount = members.filter(m => m.active && !activeDriverNames.includes(m.name)).length;
+  const fixedCount = members.filter(m => m.active && m.fixedVehicleId && !activeDriverNames.includes(m.name)).length;
+
+  container.innerHTML = groups.map(group => {
+    const groupMembers = members.filter(m => m.group === group);
+    const selectableCount = groupMembers.filter(m => !activeDriverNames.includes(m.name)).length;
+    const selectedCount = groupMembers.filter(m => m.active && !activeDriverNames.includes(m.name)).length;
+
+    return `
+      <div class="group-section">
+        <div class="group-header">
+          <div class="group-header-left">
+            <span class="badge badge-${group}">${group}</span>
+            <span>${selectedCount}/${selectableCount}명 선택</span>
+          </div>
+          <button type="button" class="group-select-btn" onclick="selectGroup('${group}')">${group} 전체 선택</button>
+        </div>
+        ${groupMembers.map(m => {
+          const isDriving = activeDriverNames.includes(m.name);
+          const fixedVehicleExists = vehicles.some(v => v.id === m.fixedVehicleId);
+          if (m.fixedVehicleId && !fixedVehicleExists) m.fixedVehicleId = null;
+          const vehicleOptions = vehicles.map(v =>
+            `<option value="${v.id}" ${m.fixedVehicleId === v.id ? 'selected' : ''}>${v.name} 차량에 고정${v.active ? '' : ' (미선택)'}</option>`
+          ).join('');
+          return `
+            <div class="item-row ${isDriving ? 'item-disabled' : ''}">
+              <div class="item-left">
+                <input type="checkbox" id="mem_${m.id}" ${m.active && !isDriving ? 'checked' : ''} ${isDriving ? 'disabled' : ''} onchange="toggleMem('${m.id}')">
+                <label for="mem_${m.id}">${m.name}</label>
+                ${isDriving ? '<span class="badge badge-운전중">운전중</span>' : ''}
+                ${!isDriving ? `
+                  <select class="fixed-car-select" onchange="setFixedVehicle('${m.id}', this.value)" title="자동 배차 또는 특정 차량 고정 배정">
+                    <option value="">자동 배차</option>
+                    ${vehicleOptions}
+                  </select>
+                  ${m.fixedVehicleId ? '<span class="badge badge-고정">고정</span>' : ''}
+                ` : ''}
+              </div>
+              <button class="del-btn" onclick="removeMem('${m.id}')">삭제</button>
+            </div>`;
+        }).join('')}
+      </div>`;
+  }).join('');
+
+  document.getElementById('activeMemberCount').innerText = `탑승 대기: ${activeCount}명${fixedCount ? ` (고정 ${fixedCount}명)` : ''}`;
+}
+
+function selectGroup(group) {
+  const activeDriverNames = vehicles.filter(v => v.active).map(v => v.name);
+  members.forEach(m => {
+    if (m.group === group && !activeDriverNames.includes(m.name)) m.active = true;
+  });
+  saveData();
+}
+
+function setAllMembers(active) {
+  const activeDriverNames = vehicles.filter(v => v.active).map(v => v.name);
+  members.forEach(m => {
+    m.active = active && !activeDriverNames.includes(m.name);
+    if (!active) m.fixedVehicleId = null;
+  });
+  saveData();
+}
+
+function clearAllFixedAssignments() {
+  members.forEach(m => { m.fixedVehicleId = null; });
+  saveData();
+}
+
+function setFixedVehicle(memberId, vehicleId) {
+  const member = members.find(m => m.id === memberId);
+  if (!member) return;
+
+  if (!vehicleId) {
+    member.fixedVehicleId = null;
+    saveData();
+    return;
+  }
+
+  const vehicle = vehicles.find(v => v.id === vehicleId);
+  if (!vehicle) return;
+  if (member.name === vehicle.name) {
+    alert('운전자는 자신의 차량에 승객으로 고정할 수 없습니다.');
+    member.fixedVehicleId = null;
+    saveData();
+    return;
+  }
+
+  member.fixedVehicleId = vehicleId;
+  member.active = true;
+  vehicle.active = true;
+
+  const driverMember = members.find(m => m.name === vehicle.name);
+  if (driverMember) {
+    driverMember.active = false;
+    driverMember.fixedVehicleId = null;
+  }
+  saveData();
+}
+
+function setAllVehicles(active) {
+  if (!active) {
+    members.forEach(m => { m.fixedVehicleId = null; });
+  }
+  vehicles.forEach(v => {
+    v.active = active;
+    if (active) {
+      const targetMember = members.find(m => m.name === v.name);
+      if (targetMember) {
+        targetMember.active = false;
+        targetMember.fixedVehicleId = null;
+      }
+    }
+  });
+  saveData();
+}
+
+function toggleVeh(id) {
+  const item = vehicles.find(v => v.id === id);
+  if (!item) return;
+
+  if (item.active) {
+    const pinned = members.filter(m => m.fixedVehicleId === id);
+    if (pinned.length > 0) {
+      const ok = confirm(`${item.name} 차량에 ${pinned.length}명이 고정 배정되어 있습니다.\n차량 운행을 해제하면 해당 고정 배정도 해제됩니다. 계속하시겠습니까?`);
+      if (!ok) {
+        renderVehicles();
+        return;
+      }
+      pinned.forEach(m => { m.fixedVehicleId = null; });
+    }
+    item.active = false;
+  } else {
+    item.active = true;
+    const targetMember = members.find(m => m.name === item.name);
+    if (targetMember) {
+      targetMember.active = false;
+      targetMember.fixedVehicleId = null;
+    }
+  }
+  saveData();
+}
+
+function openPassengerModal(id) {
+  const item = vehicles.find(v => v.id === id);
+  if (!item) return;
+  passengerModalVehicleId = id;
+  document.getElementById('passengerModalTitle').innerText = `${item.name} 차량 승객 수 변경`;
+  document.getElementById('passengerModalDesc').innerText = `1명부터 ${item.cap}명까지 선택할 수 있습니다. 현재 설정: ${getPassengerCapacity(item)}명`;
+  document.getElementById('passengerNumberOptions').innerHTML = Array.from({ length: item.cap }, (_, i) => i + 1)
+    .map(n => `<button type="button" class="number-option" onclick="setPassengerCapacity(${n})">${n}명</button>`).join('');
+  document.getElementById('passengerModal').classList.add('show');
+}
+
+function setPassengerCapacity(count) {
+  const item = vehicles.find(v => v.id === passengerModalVehicleId);
+  if (!item) return;
+  item.passengerCap = Math.min(item.cap, Math.max(1, count));
+  document.getElementById('passengerModal').classList.remove('show');
+  passengerModalVehicleId = null;
+  saveData();
+}
+
+function closePassengerModal(event) {
+  if (event && event.target !== event.currentTarget) return;
+  document.getElementById('passengerModal').classList.remove('show');
+  passengerModalVehicleId = null;
+}
+
+function toggleMem(id) {
+  const item = members.find(m => m.id === id);
+  if (item) {
+    item.active = !item.active;
+    if (!item.active) item.fixedVehicleId = null;
+  }
+  saveData();
+}
+
+function addVehicle(e) {
+  e.preventDefault();
+  const name = document.getElementById('newVehName').value.trim();
+  const cap = parseInt(document.getElementById('newVehCap').value);
+  const group = document.getElementById('newVehGroup').value;
+  if (!name || isNaN(cap)) return;
+
+  const newVehId = 'v_' + Date.now();
+  vehicles.push({ id: newVehId, name, cap, passengerCap: Math.max(1, cap - 1), group, active: false });
+
+  // 참석 인원에 없으면 자동 추가 연동
+  const exists = members.some(m => m.name === name);
+  if (!exists) {
+    members.push({ id: 'm_' + Date.now(), name, group, active: false, fixedVehicleId: null });
+  }
+
+  document.getElementById('newVehName').value = '';
+  document.getElementById('newVehCap').value = '5';
+  saveData();
+}
+
+function addMember(e) {
+  e.preventDefault();
+  const name = document.getElementById('newMemName').value.trim();
+  const group = document.getElementById('newMemGroup').value;
+  if (!name) return;
+  members.push({ id: 'm_' + Date.now(), name, group, active: false, fixedVehicleId: null });
+  document.getElementById('newMemName').value = '';
+  saveData();
+}
+
+function removeVeh(id) {
+  if (confirm("해당 차량을 목록에서 삭제하시겠습니까?")) {
+    vehicles = vehicles.filter(v => v.id !== id);
+    members.forEach(m => { if (m.fixedVehicleId === id) m.fixedVehicleId = null; });
+    saveData();
+  }
+}
+
+function removeMem(id) {
+  if (confirm("해당 인원을 목록에서 삭제하시겠습니까?")) {
+    members = members.filter(m => m.id !== id);
+    saveData();
+  }
+}
+
+function resetToDefault() {
+  if (confirm("모든 데이터를 예시 명단으로 초기화하시겠습니까? (배포용 샘플 차량/참석자 복원)")) {
+    vehicles = JSON.parse(JSON.stringify(defaultVehicles));
+    members = JSON.parse(JSON.stringify(defaultMembers)).map(m => ({ ...m, fixedVehicleId: null }));
+    lastDispatchResult = null;
+    document.getElementById('resultsGrid').innerHTML = '';
+    saveData();
+  }
+}
+
+function exportRoster() {
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    vehicles,
+    members
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const today = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `연구실_배차_명단_${today}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function triggerImportRoster() {
+  const input = document.getElementById('importRosterInput');
+  input.value = '';
+  input.click();
+}
+
+function handleImportRoster(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ''));
+      if (!parsed || !Array.isArray(parsed.vehicles) || !Array.isArray(parsed.members)) {
+        throw new Error('vehicles 또는 members 배열이 없습니다.');
+      }
+
+      const importedVehicles = parsed.vehicles
+        .filter(v => v && typeof v.name === 'string' && v.name.trim())
+        .map((v, idx) => {
+          const cap = Math.min(9, Math.max(1, parseInt(v.cap, 10) || 5));
+          const rawPassengerCap = Number(v.passengerCap);
+          const passengerCap = Number.isFinite(rawPassengerCap)
+            ? Math.min(cap, Math.max(1, rawPassengerCap))
+            : Math.max(1, cap - 1);
+          return {
+            id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `v_imp_${idx}_${Date.now()}`,
+            name: v.name.trim(),
+            cap,
+            passengerCap,
+            group: typeof v.group === 'string' && v.group.trim() ? v.group.trim() : '한국인',
+            active: !!v.active
+          };
+        });
+
+      const validVehicleIds = new Set(importedVehicles.map(v => v.id));
+      const importedMembers = parsed.members
+        .filter(m => m && typeof m.name === 'string' && m.name.trim())
+        .map((m, idx) => ({
+          id: typeof m.id === 'string' && m.id.trim() ? m.id.trim() : `m_imp_${idx}_${Date.now()}`,
+          name: m.name.trim(),
+          group: typeof m.group === 'string' && m.group.trim() ? m.group.trim() : '한국인',
+          active: !!m.active,
+          fixedVehicleId: typeof m.fixedVehicleId === 'string' && validVehicleIds.has(m.fixedVehicleId)
+            ? m.fixedVehicleId
+            : null
+        }));
+
+      vehicles = importedVehicles;
+      members = importedMembers;
+      lastDispatchResult = null;
+      document.getElementById('resultsGrid').innerHTML = '';
+      saveData();
+      alert(`명단을 불러왔습니다!\n(차량 ${vehicles.length}대, 참석자 ${members.length}명)`);
+    } catch (err) {
+      alert(`명단 파일을 불러오지 못했습니다.\n올바른 JSON 형식인지 확인해주세요.\n(${err.message})`);
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.onerror = () => {
+    alert('파일을 읽는 중 오류가 발생했습니다.');
+    event.target.value = '';
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+function shuffle(arr) {
+  return [...arr].sort(() => Math.random() - 0.5);
+}
+
+// 자동 배차 및 균등 분산
+function runDispatch() {
+  const activeVehicles = vehicles.filter(v => v.active);
+  const activeDriverNames = activeVehicles.map(v => v.name);
+  const activePassengers = members.filter(m => m.active && !activeDriverNames.includes(m.name));
+
+  if (activeVehicles.length === 0 && activePassengers.length === 0) {
+    alert("운행 차량 또는 참석 인원을 선택해주세요.");
+    return;
+  }
+
+  const cars = activeVehicles.map(v => ({
+    id: v.id,
+    name: v.name,
+    isTaxi: false,
+    group: v.group,
+    maxPassengers: getPassengerCapacity(v),
+    passengers: []
+  }));
+
+  // 0. 사용자가 지정한 고정 배정을 가장 먼저 적용
+  const fixedPassengers = activePassengers.filter(m => m.fixedVehicleId);
+  for (const person of fixedPassengers) {
+    const targetCar = cars.find(c => c.id === person.fixedVehicleId);
+    if (!targetCar) {
+      alert(`${person.name}님의 고정 차량이 현재 운행 차량으로 선택되어 있지 않습니다.\n고정 차량을 다시 선택해주세요.`);
+      return;
+    }
+    if (targetCar.passengers.length >= targetCar.maxPassengers) {
+      alert(`${targetCar.name} 차량의 고정 배정 인원이 설정 승객 수(${targetCar.maxPassengers}명)를 초과했습니다.\n고정 배정을 줄이거나 차량 승객 수를 늘려주세요.`);
+      return;
+    }
+    targetCar.passengers.push(person);
+  }
+
+  const autoPassengers = activePassengers.filter(m => !m.fixedVehicleId);
+  const foreigners = shuffle(autoPassengers.filter(m => m.group === '외국인'));
+  const interns = shuffle(autoPassengers.filter(m => m.group === '인턴'));
+  const others = shuffle(autoPassengers.filter(m => m.group !== '외국인' && m.group !== '인턴'));
+  const leftoverPassengers = [];
+
+  // 1. 남은 외국인 분산 (고정 외국인이 없는 자차에 최대 1인 우선)
+  const availableForForeigners = shuffle(cars.filter(c =>
+    c.passengers.length < c.maxPassengers && !c.passengers.some(p => p.group === '외국인')
+  ));
+  foreigners.forEach((foreigner, idx) => {
+    if (idx < availableForForeigners.length) {
+      availableForForeigners[idx].passengers.push(foreigner);
+    } else {
+      leftoverPassengers.push(foreigner);
+    }
+  });
+
+  // 2. 남은 인턴 분산 (고정 인턴이 없는 자차에 1인씩 우선)
+  const availableForInterns = shuffle(cars.filter(c =>
+    c.passengers.length < c.maxPassengers && !c.passengers.some(p => p.group === '인턴')
+  ));
+  interns.forEach((intern, idx) => {
+    if (idx < availableForInterns.length) {
+      availableForInterns[idx].passengers.push(intern);
+    } else {
+      leftoverPassengers.push(intern);
+    }
+  });
+
+  // 3. 그 외 인원은 고정 배정까지 포함한 현재 인원수를 기준으로 균등 분산
+  others.forEach(person => {
+    const availableCars = cars.filter(c => c.passengers.length < c.maxPassengers);
+    if (availableCars.length > 0) {
+      const minCount = Math.min(...availableCars.map(c => c.passengers.length));
+      const candidates = availableCars.filter(c => c.passengers.length === minCount);
+      const chosenCar = candidates[Math.floor(Math.random() * candidates.length)];
+      chosenCar.passengers.push(person);
+    } else {
+      leftoverPassengers.push(person);
+    }
+  });
+
+  // 4. 자차 수용 초과 인원 -> 일반택시(4인승 기준) 자동 묶음
+  if (leftoverPassengers.length > 0) {
+    const shuffledLeftovers = shuffle(leftoverPassengers);
+    const taxiCapacity = 4;
+    const taxiCount = Math.ceil(shuffledLeftovers.length / taxiCapacity);
+
+    for (let t = 0; t < taxiCount; t++) {
+      const taxiPassengers = shuffledLeftovers.slice(t * taxiCapacity, (t + 1) * taxiCapacity);
+      cars.push({
+        id: `taxi_${t + 1}`,
+        name: `택시 ${t + 1}호차`,
+        isTaxi: true,
+        group: '택시',
+        maxPassengers: 4,
+        passengers: taxiPassengers
+      });
+    }
+  }
+
+  lastDispatchResult = cars;
+  renderResultCards(cars);
+}
+
+function renderResultCards(cars) {
+  const container = document.getElementById('resultsGrid');
+  container.innerHTML = cars.map((car, idx) => {
+    const isTaxi = car.isTaxi;
+    return `
+      <div class="car-card ${isTaxi ? 'taxi-card' : ''}">
+        <div class="car-title">
+          <span>${isTaxi ? '🚕 ' + car.name : (idx + 1) + '호차: ' + car.name}</span>
+          <span style="font-size: 13px; color:${isTaxi ? '#d97706' : '#2563eb'};">
+            ${isTaxi ? car.passengers.length + '명 탑승' : '총 ' + (car.passengers.length + 1) + '명'}
+          </span>
+        </div>
+        <div style="font-size: 13px; color: #475569;">
+          ${isTaxi ? '구분: <strong>카카오택시/일반택시</strong>' : '운전자: <strong>' + car.name + '</strong> <span class="badge badge-' + car.group + '">' + car.group + '</span>'}
+        </div>
+        <ul class="passenger-list">
+          ${car.passengers.map(p => `
+            <li>
+              <span>${p.name}${p.fixedVehicleId === car.id ? ' <span class="badge badge-고정">고정</span>' : ''}</span>
+              <span class="badge badge-${p.group}">${p.group}</span>
+            </li>
+          `).join('')}
+        </ul>
+      </div>
+    `;
+  }).join('');
+}
+
+function formatNameWithTitle(name, group) {
+  if (group === '교수님' && !name.endsWith('교수님')) return `${name} 교수님`;
+  if (group === '선생님' && !name.endsWith('선생님')) return `${name} 선생님`;
+  return name;
+}
+
+function copyResult() {
+  if (!lastDispatchResult) {
+    alert("먼저 배차 생성을 진행해주세요.");
+    return;
+  }
+  let text = `[연구실 회식 배차 안내]\n\n`;
+  lastDispatchResult.forEach((car, idx) => {
+    if (car.isTaxi) {
+      text += `🚕 ${car.name}\n탑승자: ${car.passengers.map(p => formatNameWithTitle(p.name, p.group)).join(', ')}\n\n`;
+    } else {
+      text += `🚗 ${idx + 1}호차 (운전자: ${formatNameWithTitle(car.name, car.group)})\n탑승자: ${car.passengers.map(p => formatNameWithTitle(p.name, p.group)).join(', ') || '없음'}\n\n`;
+    }
+  });
+  navigator.clipboard.writeText(text.trim()).then(() => {
+    alert("카카오톡 공지용 텍스트가 복사되었습니다!");
+  });
+}
+
+function copyTeamsTable() {
+  if (!lastDispatchResult) {
+    alert("먼저 배차 생성을 진행해주세요.");
+    return;
+  }
+
+  let html = `<p><strong>[연구실 회식 배차 안내]</strong></p>`;
+  html += `<table style="border-collapse:collapse; width:100%; border:1px solid #d1d5db; font-family:sans-serif; font-size:13px;">
+    <thead>
+      <tr style="background-color:#f3f4f6; border-bottom:2px solid #9ca3af;">
+        <th style="border:1px solid #d1d5db; padding:8px 12px; text-align:center;">구분</th>
+        <th style="border:1px solid #d1d5db; padding:8px 12px; text-align:center;">운전자/차량</th>
+        <th style="border:1px solid #d1d5db; padding:8px 12px; text-align:left;">동승 탑승자</th>
+        <th style="border:1px solid #d1d5db; padding:8px 12px; text-align:center;">총 인원</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  let plain = `[연구실 회식 배차 안내]\n\n| 구분 | 운전자/차량 | 동승 탑승자 | 총 인원 |\n| :---: | :---: | :--- | :---: |\n`;
+
+  lastDispatchResult.forEach((car, idx) => {
+    const isTaxi = car.isTaxi;
+    const col1 = isTaxi ? '택시' : `${idx + 1}호차`;
+    const col2 = isTaxi ? car.name : formatNameWithTitle(car.name, car.group);
+    const passengerNames = car.passengers.map(p => formatNameWithTitle(p.name, p.group)).join(', ') || '-';
+    const totalCount = isTaxi ? `${car.passengers.length}명` : `${car.passengers.length + 1}명`;
+    const rowBg = isTaxi ? '#fffbeb' : (idx % 2 === 0 ? '#ffffff' : '#f9fafb');
+
+    html += `
+      <tr style="background-color:${rowBg}; border-bottom:1px solid #e5e7eb;">
+        <td style="border:1px solid #d1d5db; padding:8px 12px; text-align:center; font-weight:bold;">${col1}</td>
+        <td style="border:1px solid #d1d5db; padding:8px 12px; text-align:center;">${col2}</td>
+        <td style="border:1px solid #d1d5db; padding:8px 12px;">${passengerNames}</td>
+        <td style="border:1px solid #d1d5db; padding:8px 12px; text-align:center; font-weight:bold; color:${isTaxi ? '#d97706' : '#2563eb'};">${totalCount}</td>
+      </tr>`;
+
+    plain += `| ${col1} | ${col2} | ${passengerNames} | ${totalCount} |\n`;
+  });
+
+  html += `</tbody></table>`;
+
+  if (navigator.clipboard && window.ClipboardItem) {
+    const blobHtml = new Blob([html], { type: 'text/html' });
+    const blobPlain = new Blob([plain], { type: 'text/plain' });
+    const item = new ClipboardItem({
+      'text/html': blobHtml,
+      'text/plain': blobPlain
+    });
+    navigator.clipboard.write([item]).then(() => {
+      alert("팀즈 공지용 표가 복사되었습니다!\nTeams 대화창에 바로 붙여넣기(Ctrl+V)하시면 표 형식으로 들어갑니다.");
+    }).catch(err => {
+      navigator.clipboard.writeText(plain).then(() => {
+        alert("표 텍스트가 복사되었습니다.");
+      });
+    });
+  } else {
+    navigator.clipboard.writeText(plain).then(() => {
+      alert("마크다운 표 형태로 복사되었습니다.");
+    });
+  }
+}
+
+renderVehicles();
+renderMembers();
+</script>
+</body>
+</html>
