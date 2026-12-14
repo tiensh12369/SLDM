@@ -153,7 +153,7 @@
     </div>
     <form class="add-form" onsubmit="addVehicle(event)">
       <input type="text" id="newVehName" placeholder="운전자 이름" required>
-      <input type="number" id="newVehCap" placeholder="정원" value="5" min="1" max="9" style="width: 50px;" required>
+      <input type="number" id="newVehCap" placeholder="정원" value="5" min="2" max="9" style="width: 50px;" required>
       <select id="newVehGroup">
         <option value="한국인">한국인</option>
         <option value="교수님">교수님</option>
@@ -257,18 +257,28 @@ const defaultMembers = [
   { id: 'm10', name: "신예은", group: "인턴", active: false }
 ];
 
+function getMaxPassengerCapacity(v) {
+  const cap = Math.max(2, Number(v.cap) || 5);
+  return Math.max(1, cap - 1);
+}
+
 function loadVehicles() {
   const stored = localStorage.getItem('lab_vehicles_v6') || localStorage.getItem('lab_vehicles_v5');
   if (!stored) return JSON.parse(JSON.stringify(defaultVehicles));
   try {
-    return JSON.parse(stored).map(v => ({
-      id: v.id,
-      name: v.name,
-      cap: v.cap,
-      passengerCap: Math.min(v.cap, Math.max(1, Number.isFinite(v.passengerCap) ? v.passengerCap : Math.max(1, v.cap - 1))),
-      group: v.group,
-      active: !!v.active
-    }));
+    return JSON.parse(stored).map(v => {
+      const cap = Math.min(9, Math.max(2, parseInt(v.cap, 10) || 5));
+      const maxPassengerCap = Math.max(1, cap - 1);
+      const rawPassengerCap = Number(v.passengerCap);
+      return {
+        id: v.id,
+        name: v.name,
+        cap,
+        passengerCap: Math.min(maxPassengerCap, Math.max(1, Number.isFinite(rawPassengerCap) ? rawPassengerCap : maxPassengerCap)),
+        group: v.group,
+        active: !!v.active
+      };
+    });
   } catch (e) {
     return JSON.parse(JSON.stringify(defaultVehicles));
   }
@@ -292,7 +302,9 @@ let isDispatchStale = false;
 let passengerModalVehicleId = null;
 
 function getPassengerCapacity(v) {
-  return Math.min(v.cap, Math.max(1, Number(v.passengerCap) || Math.max(1, v.cap - 1)));
+  const maxPassengerCap = getMaxPassengerCapacity(v);
+  const raw = Number(v.passengerCap);
+  return Math.min(maxPassengerCap, Math.max(1, Number.isFinite(raw) && raw > 0 ? raw : maxPassengerCap));
 }
 
 function updateStaleUI() {
@@ -493,10 +505,11 @@ function toggleVeh(id) {
 function openPassengerModal(id) {
   const item = vehicles.find(v => v.id === id);
   if (!item) return;
+  const maxPassengerCap = getMaxPassengerCapacity(item);
   passengerModalVehicleId = id;
   document.getElementById('passengerModalTitle').innerText = `${item.name} 차량 승객 수 변경`;
-  document.getElementById('passengerModalDesc').innerText = `1명부터 ${item.cap}명까지 선택할 수 있습니다. 현재 설정: ${getPassengerCapacity(item)}명`;
-  document.getElementById('passengerNumberOptions').innerHTML = Array.from({ length: item.cap }, (_, i) => i + 1)
+  document.getElementById('passengerModalDesc').innerText = `${item.cap}인승 차량은 운전자 제외 1명부터 최대 ${maxPassengerCap}명까지 선택할 수 있습니다. 현재 설정: ${getPassengerCapacity(item)}명`;
+  document.getElementById('passengerNumberOptions').innerHTML = Array.from({ length: maxPassengerCap }, (_, i) => i + 1)
     .map(n => `<button type="button" class="number-option" onclick="setPassengerCapacity(${n})">${n}명</button>`).join('');
   document.getElementById('passengerModal').classList.add('show');
 }
@@ -504,7 +517,7 @@ function openPassengerModal(id) {
 function setPassengerCapacity(count) {
   const item = vehicles.find(v => v.id === passengerModalVehicleId);
   if (!item) return;
-  item.passengerCap = Math.min(item.cap, Math.max(1, count));
+  item.passengerCap = Math.min(getMaxPassengerCapacity(item), Math.max(1, count));
   document.getElementById('passengerModal').classList.remove('show');
   passengerModalVehicleId = null;
   saveData();
@@ -528,9 +541,10 @@ function toggleMem(id) {
 function addVehicle(e) {
   e.preventDefault();
   const name = document.getElementById('newVehName').value.trim();
-  const cap = parseInt(document.getElementById('newVehCap').value);
+  const rawCap = parseInt(document.getElementById('newVehCap').value, 10);
   const group = document.getElementById('newVehGroup').value;
-  if (!name || isNaN(cap)) return;
+  if (!name || isNaN(rawCap)) return;
+  const cap = Math.min(9, Math.max(2, rawCap));
 
   const newVehId = 'v_' + Date.now();
   vehicles.push({ id: newVehId, name, cap, passengerCap: Math.max(1, cap - 1), group, active: false });
@@ -622,11 +636,12 @@ function handleImportRoster(event) {
       const importedVehicles = parsed.vehicles
         .filter(v => v && typeof v.name === 'string' && v.name.trim())
         .map((v, idx) => {
-          const cap = Math.min(9, Math.max(1, parseInt(v.cap, 10) || 5));
+          const cap = Math.min(9, Math.max(2, parseInt(v.cap, 10) || 5));
+          const maxPassengerCap = Math.max(1, cap - 1);
           const rawPassengerCap = Number(v.passengerCap);
           const passengerCap = Number.isFinite(rawPassengerCap)
-            ? Math.min(cap, Math.max(1, rawPassengerCap))
-            : Math.max(1, cap - 1);
+            ? Math.min(maxPassengerCap, Math.max(1, rawPassengerCap))
+            : maxPassengerCap;
           return {
             id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `v_imp_${idx}_${Date.now()}`,
             name: v.name.trim(),
