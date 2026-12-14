@@ -134,10 +134,9 @@
           <li>운행 차량의 운전자는 참석자 탑승 목록에서 자동 제외</li>
           <li><strong style="display:inline; font-size:12px;">고정 배정</strong>된 참석자를 해당 차량에 가장 먼저 배치</li>
           <li>고정 배정은 외국인/인턴 분산 Rule보다 우선하며 차량별 지정 승객 수는 초과할 수 없음</li>
-          <li>남은 외국인은 자차별 1명씩 우선 분산 (초과 시 남은 자차 좌석에 균등 배치)</li>
-          <li>남은 인턴은 자차별 1명씩 우선 분산 (초과 시 남은 자차 좌석에 균등 배치)</li>
-          <li>그 외 인원은 남은 좌석에 최대한 균등 분산</li>
-          <li>자차 수용 인원을 넘으면 4명 단위로 택시 자동 배정</li>
+          <li>자차 수용 인원을 넘으면 필요한 택시(4인승 기준)를 먼저 생성해 배차 대상에 포함</li>
+          <li>남은 외국인과 인턴은 자차·택시 전체 차량에 고르게 우선 분산</li>
+          <li>그 외 인원은 고정 배정을 포함해 자차·택시 전체 좌석에 최대한 균등 분산</li>
         </ol>
       </div>
     </div>
@@ -711,45 +710,37 @@ function runDispatch() {
   }
 
   const autoPassengers = activePassengers.filter(m => !m.fixedVehicleId);
+
+  // 1. 자차 잔여 수용 인원을 초과하면 필요한 택시(4인승 기준)를 먼저 생성하여 전체 배차 풀에 포함
+  const totalPersonalCarRemaining = cars.reduce(
+    (sum, c) => sum + Math.max(0, c.maxPassengers - c.passengers.length),
+    0
+  );
+  const overflowCount = Math.max(0, autoPassengers.length - totalPersonalCarRemaining);
+  if (overflowCount > 0) {
+    const taxiCapacity = 4;
+    const taxiCount = Math.ceil(overflowCount / taxiCapacity);
+    for (let t = 0; t < taxiCount; t++) {
+      cars.push({
+        id: `taxi_${t + 1}`,
+        name: `택시 ${t + 1}호차`,
+        isTaxi: true,
+        group: '택시',
+        maxPassengers: taxiCapacity,
+        passengers: []
+      });
+    }
+  }
+
   const foreigners = shuffle(autoPassengers.filter(m => m.group === '외국인'));
   const interns = shuffle(autoPassengers.filter(m => m.group === '인턴'));
   const others = shuffle(autoPassengers.filter(m => m.group !== '외국인' && m.group !== '인턴'));
-  const leftoverPassengers = [];
 
-  const overflowForeigners = [];
-  const overflowInterns = [];
-
-  // 1. 남은 외국인 분산 (고정 외국인이 없는 자차에 1인씩 우선, 초과 인원은 잔여 좌석에 추가 배정)
-  const availableForForeigners = shuffle(cars.filter(c =>
-    c.passengers.length < c.maxPassengers && !c.passengers.some(p => p.group === '외국인')
-  ));
-  foreigners.forEach((foreigner, idx) => {
-    if (idx < availableForForeigners.length) {
-      availableForForeigners[idx].passengers.push(foreigner);
-    } else {
-      overflowForeigners.push(foreigner);
-    }
-  });
-
-  // 2. 남은 인턴 분산 (고정 인턴이 없는 자차에 1인씩 우선, 초과 인원은 잔여 좌석에 추가 배정)
-  const availableForInterns = shuffle(cars.filter(c =>
-    c.passengers.length < c.maxPassengers && !c.passengers.some(p => p.group === '인턴')
-  ));
-  interns.forEach((intern, idx) => {
-    if (idx < availableForInterns.length) {
-      availableForInterns[idx].passengers.push(intern);
-    } else {
-      overflowInterns.push(intern);
-    }
-  });
-
-  // 2-1. 자차 대수보다 외국인/인턴이 많아 남은 인원도 빈 좌석이 있으면 해당 그룹·총 인원이 적은 자차에 균등 배정
-  function assignToBalancedCar(person, balanceGroup) {
+  // 자차 + 택시 전체 차량 중 해당 그룹 수 -> 현재 탑승 인원수가 가장 적은 차량에 균등 배정
+  function assignToBalancedVehicle(person, balanceGroup) {
     const availableCars = cars.filter(c => c.passengers.length < c.maxPassengers);
-    if (availableCars.length === 0) {
-      leftoverPassengers.push(person);
-      return;
-    }
+    if (availableCars.length === 0) return;
+
     let candidates = availableCars;
     if (balanceGroup) {
       const minGroupCount = Math.min(
@@ -759,36 +750,19 @@ function runDispatch() {
         c => c.passengers.filter(p => p.group === balanceGroup).length === minGroupCount
       );
     }
+
     const minTotalCount = Math.min(...candidates.map(c => c.passengers.length));
     const bestCars = candidates.filter(c => c.passengers.length === minTotalCount);
     const chosenCar = bestCars[Math.floor(Math.random() * bestCars.length)];
     chosenCar.passengers.push(person);
   }
 
-  shuffle(overflowForeigners).forEach(person => assignToBalancedCar(person, '외국인'));
-  shuffle(overflowInterns).forEach(person => assignToBalancedCar(person, '인턴'));
+  // 2. 외국인·인턴을 자차·택시 전체 차량에 고르게 우선 분산
+  foreigners.forEach(person => assignToBalancedVehicle(person, '외국인'));
+  interns.forEach(person => assignToBalancedVehicle(person, '인턴'));
 
-  // 3. 그 외 인원은 고정 배정까지 포함한 현재 인원수를 기준으로 균등 분산
-  others.forEach(person => assignToBalancedCar(person, null));
-
-  // 4. 자차 수용 초과 인원 -> 일반택시(4인승 기준) 자동 묶음
-  if (leftoverPassengers.length > 0) {
-    const shuffledLeftovers = shuffle(leftoverPassengers);
-    const taxiCapacity = 4;
-    const taxiCount = Math.ceil(shuffledLeftovers.length / taxiCapacity);
-
-    for (let t = 0; t < taxiCount; t++) {
-      const taxiPassengers = shuffledLeftovers.slice(t * taxiCapacity, (t + 1) * taxiCapacity);
-      cars.push({
-        id: `taxi_${t + 1}`,
-        name: `택시 ${t + 1}호차`,
-        isTaxi: true,
-        group: '택시',
-        maxPassengers: 4,
-        passengers: taxiPassengers
-      });
-    }
-  }
+  // 3. 그 외 인원은 고정 배정까지 포함한 현재 인원수를 기준으로 자차·택시 전체에 균등 분산
+  others.forEach(person => assignToBalancedVehicle(person, null));
 
   lastDispatchResult = cars;
   isDispatchStale = false;
